@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Math Seru</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700&display=swap');
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f7f3f0; /* Soft background */
+        }
+        .confetti {
+            position: absolute;
+            width: 10px;
+            height: 10px;
+            background-color: #ffc0cb; /* Pink */
+            border-radius: 50%;
+            pointer-events: none;
+            opacity: 0;
+            animation: fall 3s ease-in-out infinite;
+        }
+
+        @keyframes fall {
+            0% {
+                transform: translateY(-100vh) rotate(0deg);
+                opacity: 1;
+            }
+            100% {
+                transform: translateY(100vh) rotate(720deg);
+                opacity: 0;
+            }
+        }
+
+        /* Styling for the main content card */
+        #game-card {
+            min-height: 500px;
+        }
+    </style>
+</head>
+<body class="flex items-center justify-center min-h-screen p-4">
+
+    <!-- Konfeti Container (untuk animasi kertas) -->
+    <div id="confetti-container" class="absolute inset-0 overflow-hidden"></div>
+
+    <div id="game-card" class="bg-white p-8 md:p-12 shadow-2xl rounded-xl w-full max-w-lg transition-all duration-500 ease-in-out transform">
+        <h1 class="text-3xl font-bold text-center text-pink-600 mb-6">math seru</h1>
+        <div id="game-container">
+            <!-- Konten kuis akan dimuat di sini -->
+            <div id="question-display" class="mb-6 text-center">
+                <p id="feeling-text" class="text-lg text-gray-700 mb-2 font-semibold"></p>
+                <p id="math-text" class="text-2xl font-extrabold text-gray-800"></p>
+                <p class="mt-4 text-sm text-gray-500">Soal <span id="current-q">1</span> dari 10</p>
+            </div>
+
+            <div class="space-y-4">
+                <input type="number" id="answer-input" placeholder="Masukkan jawaban di sini" class="w-full p-3 border-2 border-pink-300 rounded-lg focus:ring-pink-500 focus:border-pink-500 transition duration-150" required>
+                <button id="submit-button" onclick="checkAnswer()" class="w-full bg-pink-500 hover:bg-pink-600 text-white font-semibold py-3 rounded-lg shadow-lg transition duration-150 ease-in-out transform hover:scale-[1.01]">Jawab</button>
+            </div>
+
+            <p id="message-area" class="mt-4 text-center text-sm text-red-500 min-h-[20px]"></p>
+        </div>
+
+        <!-- Modal Konfirmasi Akhir Game -->
+        <div id="end-modal" class="hidden absolute inset-0 bg-white/90 backdrop-blur-sm flex items-center justify-center rounded-xl p-4">
+            <div class="text-center p-6 bg-pink-50 border border-pink-200 rounded-xl shadow-xl transition-all duration-300 transform scale-100">
+                <p class="text-xl font-bold text-pink-600 mb-6">Selamat, kamu sudah menyelesaikan semua soal!</p>
+                <p class="text-lg text-gray-700 mb-8">Apakah kamu yakin ingin melanjutkan ke pesan rahasia?</p>
+                <div class="flex justify-center space-x-4">
+                    <button onclick="handleContinue(true)" class="bg-pink-500 hover:bg-pink-600 text-white font-semibold py-2 px-6 rounded-lg transition duration-150 shadow-md">Ya</button>
+                    <button onclick="handleContinue(false)" class="bg-gray-300 hover:bg-gray-400 text-gray-800 font-semibold py-2 px-6 rounded-lg transition duration-150 shadow-md">Tidak, Kembali ke Awal</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Area Pesan Akhir -->
+        <div id="final-message-area" class="hidden text-center">
+            <h2 id="final-text" class="text-5xl font-extrabold text-pink-700 mt-8 mb-4 opacity-0 transition-opacity duration-1000"></h2>
+        </div>
+    </div>
+
+    <script type="text/javascript">
+        // Global variables and setup
+        const MAX_QUESTIONS = 10;
+        let currentQuestionIndex = 0;
+        let score = 0;
+
+        const questionsData = [
+            // { feeling: "Perasaan", num1: X, num2: Y, operator: "+", answer: X+Y }
+            // 10 soal sederhana
+            { feeling: "manis", num1: 5, num2: 3, operator: '+' },
+            { feeling: "Sedih", num1: 10, num2: 4, operator: '-' },
+            { feeling: "Marah", num1: 2, num2: 6, operator: '*' },
+            { feeling: "Bosan", num1: 12, num2: 3, operator: '/' },
+            { feeling: "Cemas", num1: 7, num2: 5, operator: '+' },
+            { feeling: "Tenang", num1: 15, num2: 8, operator: '-' },
+            { feeling: "Semangat", num1: 4, num2: 3, operator: '*' },
+            { feeling: "Ragu", num1: 18, num2: 6, operator: '/' },
+            { feeling: "Terkejut", num1: 9, num2: 2, operator: '+' },
+            { feeling: "Syukur", num1: 20, num2: 11, operator: '-' }
+        ];
+
+        // DOM Elements
+        const questionDisplay = document.getElementById('question-display');
+        const feelingText = document.getElementById('feeling-text');
+        const mathText = document.getElementById('math-text');
+        const currentQSpan = document.getElementById('current-q');
+        const answerInput = document.getElementById('answer-input');
+        const submitButton = document.getElementById('submit-button');
+        const messageArea = document.getElementById('message-area');
+        const endModal = document.getElementById('end-modal');
+        const gameContainer = document.getElementById('game-container');
+        const finalMessageArea = document.getElementById('final-message-area');
+        const finalText = document.getElementById('final-text');
+        const confettiContainer = document.getElementById('confetti-container');
+
+        /**
+         * Menghitung jawaban untuk soal berdasarkan data.
+         * @param {Object} data - Objek data soal.
+         * @returns {number} Jawaban yang benar.
+         */
+        function calculateAnswer(data) {
+            const { num1, num2, operator } = data;
+            switch (operator) {
+                case '+': return num1 + num2;
+                case '-': return num1 - num2;
+                case '*': return num1 * num2;
+                case '/': return num1 / num2;
+                default: return 0;
+            }
+        }
+
+        /**
+         * Menampilkan soal saat ini.
+         */
+        function displayQuestion() {
+            if (currentQuestionIndex >= MAX_QUESTIONS) {
+                return endGame();
+            }
+
+            const q = questionsData[currentQuestionIndex];
+            const mathQuestion = `${q.num1} ${q.operator} ${q.num2} = ?`;
+
+            feelingText.textContent = `are you ok ? ${q.feeling}. yuk jawab kuis ini:`;
+            mathText.textContent = mathQuestion;
+            currentQSpan.textContent = currentQuestionIndex + 1;
+            answerInput.value = '';
+            messageArea.textContent = '';
+            answerInput.focus();
+        }
+
+        /**
+         * Memeriksa jawaban dari pengguna.
+         */
+        function checkAnswer() {
+            const userAnswer = parseFloat(answerInput.value);
+
+            if (isNaN(userAnswer)) {
+                messageArea.textContent = "Mohon masukkan angka yang valid.";
+                return;
+            }
+
+            const currentQ = questionsData[currentQuestionIndex];
+            const correctAnswer = calculateAnswer(currentQ);
+
+            if (userAnswer === correctAnswer) {
+                messageArea.textContent = "Jawaban Benar! Lanjut ke soal berikutnya.";
+                messageArea.classList.remove('text-red-500');
+                messageArea.classList.add('text-green-600');
+                score++;
+                currentQuestionIndex++;
+                setTimeout(() => {
+                    if (currentQuestionIndex < MAX_QUESTIONS) {
+                        displayQuestion();
+                    } else {
+                        endGame();
+                    }
+                }, 1000);
+            } else {
+                messageArea.textContent = "Jawaban Salah. Coba lagi!";
+                messageArea.classList.remove('text-green-600');
+                messageArea.classList.add('text-red-500');
+                answerInput.value = ''; // Clear input on wrong answer
+                answerInput.focus();
+            }
+        }
+
+        /**
+         * Menampilkan modal konfirmasi akhir game.
+         */
+        function endGame() {
+            gameContainer.classList.add('opacity-0');
+            setTimeout(() => {
+                gameContainer.classList.add('hidden');
+                endModal.classList.remove('hidden');
+            }, 500);
+        }
+
+        /**
+         * Menangani pilihan pengguna setelah game selesai.
+         * @param {boolean} shouldContinue - True jika 'Ya', False jika 'Tidak'.
+         */
+        function handleContinue(shouldContinue) {
+            endModal.classList.add('hidden');
+
+            if (shouldContinue) {
+                // Ya, tampilkan animasi dan pesan akhir
+                endModal.classList.add('hidden');
+                gameContainer.classList.add('hidden');
+                finalMessageArea.classList.remove('hidden');
+
+                // 1. Animasi Konfeti
+                startConfettiAnimation();
+
+                // 2. Teks Akhir
+                setTimeout(() => {
+                    finalText.textContent = "hai manis";
+                    finalText.classList.remove('opacity-0');
+                    finalText.classList.add('animate-pulse');
+                }, 500);
+
+            } else {
+                // Tidak, kembali ke awal (reset game)
+                startGame();
+            }
+        }
+
+        /**
+         * Memulai animasi konfeti.
+         */
+        function startConfettiAnimation() {
+            for (let i = 0; i < 50; i++) {
+                const confetti = document.createElement('div');
+                confetti.classList.add('confetti');
+                confetti.style.left = `${Math.random() * 100}vw`;
+                confetti.style.backgroundColor = `hsl(${Math.random() * 360}, 70%, 70%)`;
+                confetti.style.animationDelay = `${Math.random() * -3}s`; // Start at different points
+                confetti.style.animationDuration = `${3 + Math.random() * 2}s`;
+                confetti.style.transform = `scale(${0.5 + Math.random()})`;
+                confettiContainer.appendChild(confetti);
+
+                // Hapus setelah animasi selesai untuk performa yang lebih baik
+                setTimeout(() => confetti.remove(), 6000);
+            }
+        }
+
+
+        /**
+         * Memulai atau mereset game.
+         */
+        function startGame() {
+            currentQuestionIndex = 0;
+            score = 0;
+
+            // Reset UI states
+            endModal.classList.add('hidden');
+            finalMessageArea.classList.add('hidden');
+            gameContainer.classList.remove('hidden', 'opacity-0');
+            gameContainer.classList.add('opacity-100');
+            finalText.classList.remove('animate-pulse');
+            finalText.classList.add('opacity-0');
+            confettiContainer.innerHTML = ''; // Hapus semua konfeti lama
+            messageArea.textContent = '';
+            answerInput.value = '';
+
+            displayQuestion();
+        }
+
+        // Event listener untuk tombol 'Enter' pada input
+        answerInput.addEventListener('keypress', function(e) {
+            if (e.key === 'Enter') {
+                checkAnswer();
+            }
+        });
+
+        // Panggil startGame saat halaman dimuat
+        window.onload = startGame;
+
+    </script>
+</body>
+</html>
